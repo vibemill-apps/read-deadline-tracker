@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Login — ReadList{% endblock %}
+{% block content %}
+<div class="login-card">
+    <h2>Welcome to ReadList 📚</h2>
+    <p class="subtitle">Collaborative reading tracker for you and your friends.</p>
+    <form method="POST" class="form">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" name="username" id="username" placeholder="Enter your username" required>
+            <small>New? Just type a name and you're in. No password needed for demo.</small>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Login / Sign Up</button>
+    </form>
+</div>
+{% endblock %}
