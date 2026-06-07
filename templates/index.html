@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}My Reading List — ReadList{% endblock %}
+{% block content %}
+
+<section class="add-section">
+    <details class="add-collapse" {% if not items %}open{% endif %}>
+        <summary class="add-summary">+ Add a book or paper</summary>
+        <form method="POST" action="/items/new" class="form add-form">
+            <div class="form-row">
+                <div class="form-group flex-grow">
+                    <label for="title">Title *</label>
+                    <input type="text" name="title" id="title" placeholder="e.g. Gentelligence" required>
+                </div>
+                <div class="form-group">
+                    <label for="author">Author</label>
+                    <input type="text" name="author" id="author" placeholder="e.g. Megan Gerhardt">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="url">Link (URL)</label>
+                    <input type="url" name="url" id="url" placeholder="https://...">
+                </div>
+                <div class="form-group">
+                    <label for="deadline">Deadline</label>
+                    <input type="date" name="deadline" id="deadline">
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="notes">Notes / why this matters</label>
+                <textarea name="notes" id="notes" rows="2" placeholder="Why are you reading this? Any thoughts?"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Add to List</button>
+        </form>
+    </details>
+</section>
+
+<section class="controls-section">
+    <div class="controls">
+        <div class="filter-group">
+            <label for="filter">Show</label>
+            <select id="filter" onchange="window.location.href='/?sort={{ sort_by }}&filter='+this.value">
+                <option value="all" {% if filter_status == 'all' %}selected{% endif %}>All</option>
+                <option value="pending" {% if filter_status == 'pending' %}selected{% endif %}>To Read</option>
+                <option value="completed" {% if filter_status == 'completed' %}selected{% endif %}>Completed</option>
+                <option value="overdue" {% if filter_status == 'overdue' %}selected{% endif %}>Overdue</option>
+            </select>
+        </div>
+        <div class="sort-group">
+            <label for="sort">Sort</label>
+            <select id="sort" onchange="window.location.href='/?sort='+this.value+'&filter={{ filter_status }}'">
+                <option value="created" {% if sort_by == 'created' %}selected{% endif %}>Recently Added</option>
+                <option value="deadline" {% if sort_by == 'deadline' %}selected{% endif %}>Deadline</option>
+                <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title A-Z</option>
+            </select>
+        </div>
+    </div>
+</section>
+
+<section class="items-section">
+    {% if items %}
+        <div class="items-grid">
+            {% for item in items %}
+                <div class="item-card {% if item.completed %}completed{% endif %} {% if item.is_overdue() and not item.completed %}overdue{% endif %}">
+                    <div class="card-status">
+                        <form method="POST" action="/items/{{ item.id }}/toggle" class="toggle-form">
+                            <button type="submit" class="toggle-btn {% if item.completed %}toggled{% endif %}" title="{% if item.completed %}Mark unread{% else %}Mark completed{% endif %}">
+                                {% if item.completed %}✓{% else %}○{% endif %}
+                            </button>
+                        </form>
+                    </div>
+                    <div class="card-body">
+                        <div class="card-header">
+                            <h3 class="card-title">{{ item.title }}</h3>
+                            {% if item.author %}
+                                <span class="card-author">by {{ item.author }}</span>
+                            {% endif %}
+                        </div>
+                        {% if item.notes %}
+                            <p class="card-notes">{{ item.notes }}</p>
+                        {% endif %}
+                        <div class="card-meta">
+                            {% if item.deadline %}
+                                <span class="meta-deadline {% if item.is_overdue() and not item.completed %}overdue{% endif %}">
+                                    📅 {{ item.deadline.strftime('%b %d, %Y') }}
+                                    {% if item.days_until_deadline() is not none and not item.completed %}
+                                        {% if item.days_until_deadline() > 0 %}
+                                            <span class="days-left">({{ item.days_until_deadline() }} days left)</span>
+                                        {% elif item.days_until_deadline() == 0 %}
+                                            <span class="days-left due-today">Due today!</span>
+                                        {% elif item.is_overdue() %}
+                                            <span class="days-left overdue">Overdue by {{ -item.days_until_deadline() }} days</span>
+                                        {% endif %}
+                                    {% endif %}
+                                </span>
+                            {% endif %}
+                            {% if item.url %}
+                                <a href="{{ item.url }}" target="_blank" class="meta-link">🔗 Link</a>
+                            {% endif %}
+                            {% if item.completed and item.completed_at %}
+                                <span class="meta-completed">✅ Finished {{ item.completed_at.strftime('%b %d') }}</span>
+                            {% endif %}
+                            <span class="meta-added">Added {{ item.created_at.strftime('%b %d') }}</span>
+                        </div>
+                    </div>
+                    <div class="card-actions">
+                        <a href="/items/{{ item.id }}/edit" class="btn btn-sm btn-outline">✏️</a>
+                        <form method="POST" action="/items/{{ item.id }}/delete" class="inline-form" onsubmit="return confirm('Delete this item?')">
+                            <button type="submit" class="btn btn-sm btn-danger">🗑️</button>
+                        </form>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <p>Your reading list is empty.</p>
+            <p>Click "+ Add a book or paper" above to get started!</p>
+        </div>
+    {% endif %}
+</section>
+
+{% if other_users %}
+<section class="friends-section">
+    <h2>👥 What your friends are reading</h2>
+    <div class="friends-grid">
+        {% for friend in other_users %}
+            {% set friend_items = friend.items[:3] %}
+            <div class="friend-card">
+                <h3>{{ friend.username }}</h3>
+                {% if friend_items %}
+                    <ul class="friend-items">
+                        {% for fi in friend_items %}
+                            <li class="{% if fi.completed %}completed{% endif %}">
+                                <span class="friend-item-title">{{ fi.title }}</span>
+                                {% if fi.deadline %}
+                                    <span class="friend-deadline">
+                                        📅 {{ fi.deadline.strftime('%b %d') }}
+                                    </span>
+                                {% endif %}
+                                {% if fi.completed %}
+                                    <span class="friend-completed">✅</span>
+                                {% elif fi.is_overdue() %}
+                                    <span class="friend-overdue">⏰ Overdue</span>
+                                {% endif %}
+                                <!-- Nudge button as the creative social accountability feature -->
+                                <form method="POST" action="/nudge/{{ fi.id }}" class="inline-form nudge-form">
+                                    <button type="submit" class="btn btn-sm btn-nudge" title="Send a nudge to {{ friend.username }}">👋 Nudge</button>
+                                </form>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="no-items">Nothing yet...</p>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% endblock %}
+<!-- not sure why -->
